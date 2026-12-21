@@ -1,0 +1,83 @@
+
+name: Build AETHERFALL Android APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+      - master
+
+jobs:
+  build:
+    name: Build Android APK
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android SDK Packages
+        run: |
+          sdkmanager "platform-tools" "platforms;android-34" "build-tools;34.0.0"
+
+      - name: Install Godot 4.3.3
+        run: |
+          mkdir -p "$HOME/godot"
+          mkdir -p "$HOME/.local/share/godot/export_templates/4.3.3.stable"
+
+          curl -L https://github.com/godotengine/godot/releases/download/4.3.3-stable/Godot_v4.3.3-stable_linux.x86_64.zip -o godot.zip
+
+          unzip -q godot.zip -d "$HOME/godot"
+
+          curl -L https://github.com/godotengine/godot/releases/download/4.3.3-stable/Godot_v4.3.3-stable_export_templates.tpz -o templates.tpz
+
+          unzip -q templates.tpz -d templates
+
+          cp -a templates/templates/. "$HOME/.local/share/godot/export_templates/4.3.3.stable/"
+
+          chmod +x "$HOME/godot/Godot_v4.3.3-stable_linux.x86_64"
+
+          echo "$HOME/godot" >> "$GITHUB_PATH"
+          echo "ANDROID_HOME=$ANDROID_HOME" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$ANDROID_HOME" >> "$GITHUB_ENV"
+
+      - name: Create Android Debug Key
+        run: |
+          mkdir -p "$HOME/.android"
+
+          keytool -genkeypair \
+            -keystore "$HOME/.android/debug.keystore" \
+            -storepass android \
+            -alias androiddebugkey \
+            -keypass android \
+            -dname "CN=Android Debug,O=Android,C=US" \
+            -keyalg RSA \
+            -keysize 2048 \
+            -validity 10000
+
+      - name: Import Godot Project
+        run: |
+          "$HOME/godot/Godot_v4.3.3-stable_linux.x86_64" \
+            --headless --editor --path . --import
+
+      - name: Build APK
+        run: |
+          mkdir -p build
+
+          "$HOME/godot/Godot_v4.3.3-stable_linux.x86_64" \
+            --headless \
+            --path . \
+            --export-debug "Android" \
+            build/AETHERFALL-Tactical-Royale.apk
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: AETHERFALL-Tactical-Royale-APK
+          path: build/AETHERFALL-Tactical-Royale.apk
+          if-no-files-found: error
+          retention-days: 30
